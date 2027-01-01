@@ -46,6 +46,8 @@ export function CountriesQuiz({ xp, onEarnXp, onUpdateSafePoint }: CountriesQuiz
         typedInputId: 'country-answer',
         locatePrompt: 'Find {name} on the globe',
         locateReturnLabel: 'Return to start',
+        locateHint: 'Spin the globe and click the country.',
+        locateNextLabel: 'Next country',
       }}
       optionsFor={(country, { hard }) => countryOptions(country, Math.max(2, country.level), hard)}
       closeUps
