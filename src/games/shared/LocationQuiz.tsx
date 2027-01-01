@@ -34,6 +34,9 @@ export type LocationQuizCopy = {
   /** Prompt for locate rounds; `{name}` is replaced with the item's name. */
   locatePrompt?: string
   locateReturnLabel?: string
+  locateHint?: string
+  /** Button shown after too many misses, to move on to the next item. */
+  locateNextLabel?: string
 }
 
 export type QuestionChallenge = {
@@ -129,6 +132,10 @@ function transitionQuestion(update: () => void) {
   transitionDocument.startViewTransition(update)
 }
 
+function focusOnMount(element: HTMLElement | null) {
+  element?.focus({ preventScroll: true })
+}
+
 type TypedAnswerFormProps = {
   inputId: string
   label: string
@@ -219,6 +226,8 @@ export function LocationQuiz<T extends QuizItem>({
   const [resetSignal, setResetSignal] = useState(0)
   const [roundComplete, setRoundComplete] = useState(false)
   const [isTransitioning, setIsTransitioning] = useState(false)
+  // Locate rounds wait here after too many misses until the player moves on.
+  const [awaitingNext, setAwaitingNext] = useState(false)
   const [keyboardSelection, setKeyboardSelection] = useState<string | null>(null)
   const keyboardSelectionRef = useRef<string | null>(null)
   const submitAnswerRef = useRef<(answer: string) => void>(() => {})
@@ -332,8 +341,17 @@ export function LocationQuiz<T extends QuizItem>({
     }
   }
 
+  const moveToNextLocate = () => {
+    setAwaitingNext(false)
+    setIsTransitioning(true)
+    transitionQuestion(() => {
+      nextQuestion(false)
+      setIsTransitioning(false)
+    })
+  }
+
   const submitAnswer = (answer: string) => {
-    if (!question || isTransitioning) return
+    if (!question || isTransitioning || awaitingNext) return
     setKeyboardSelection(null)
     keyboardSelectionRef.current = null
     if (isAcceptedAnswer(question.item, answer, curriculum)) {
@@ -442,13 +460,19 @@ export function LocationQuiz<T extends QuizItem>({
       setMessage(`${missPrefix} Hint: ${question.item.clue}`)
     } else if (typedMode && nextAttempts >= 3) {
       setMessage(`Try again: ${namePattern(question.item.name, nextAttempts - 2)}`)
+    } else if (locateMode) {
+      setMessage(queue.length > 1
+        ? `${missPrefix} ${question.item.name} will return shortly.`
+        : `${missPrefix} Try again.`)
     } else {
-      setMessage(locateMode
-        ? `${missPrefix} This file will return shortly.`
-        : 'Not yet — this file will return shortly.')
+      setMessage('Not yet — this file will return shortly.')
     }
 
     if (nextAttempts >= 2 && queue.length > 1) {
+      if (locateMode) {
+        setAwaitingNext(true)
+        return
+      }
       setIsTransitioning(true)
       window.setTimeout(() => {
         transitionQuestion(() => {
@@ -585,14 +609,30 @@ export function LocationQuiz<T extends QuizItem>({
         <div class="answer-heading">
           <p class="kicker">Question {Math.min(completed + 1, 10)} / 10</p>
           <h1>{
-            locateMode && message === copy.prompt
+            locateMode && feedback?.status !== 'correct'
               ? (copy.locatePrompt ?? 'Find {name} on the globe').replace('{name}', question.item.name)
               : message
           }</h1>
         </div>
 
         {locateMode ? (
-          <p class="locate-hint">Spin the globe and click the country.</p>
+          <div class="locate-status">
+            <p class="locate-hint" aria-live="polite">
+              {message === copy.prompt
+                ? copy.locateHint ?? 'Spin the globe and click the location.'
+                : message}
+            </p>
+            {awaitingNext ? (
+              <button
+                ref={focusOnMount}
+                type="button"
+                class="primary-button"
+                onClick={moveToNextLocate}
+              >
+                {copy.locateNextLabel ?? 'Next'}
+              </button>
+            ) : null}
+          </div>
         ) : typedMode ? (
           <TypedAnswerForm
             key={question.instanceId}
