@@ -470,7 +470,12 @@ export function LocationQuiz<T extends QuizItem>({
 
     if (nextAttempts >= 2 && queue.length > 1) {
       if (locateMode) {
-        setAwaitingNext(true)
+        // Brief pause so a double-click on the globe can't land on the button.
+        setIsTransitioning(true)
+        window.setTimeout(() => {
+          setAwaitingNext(true)
+          setIsTransitioning(false)
+        }, 680)
         return
       }
       setIsTransitioning(true)
@@ -588,7 +593,7 @@ export function LocationQuiz<T extends QuizItem>({
         </div>
       </div>
 
-      <div class="globe-stage">
+      <div class={`globe-stage${awaitingNext ? ' globe-stage--waiting' : ''}`}>
         {renderGlobe(question.item, resetSignal, (position) => {
           targetPositionRef.current = position
         }, challenge, {
@@ -600,9 +605,23 @@ export function LocationQuiz<T extends QuizItem>({
             <span aria-hidden="true">⌖</span> Streak close-up{challenge.closeUp === 2 ? ' ×2' : ''}
           </span>
         ) : null}
-        <button class="reset-globe" type="button" onClick={() => setResetSignal((value) => value + 1)}>
-          <span aria-hidden="true">◎</span> {locateMode ? copy.locateReturnLabel ?? 'Return to start' : copy.returnLabel}
-        </button>
+        {awaitingNext ? (
+          <div class="next-location">
+            <p>{message}</p>
+            <button
+              ref={focusOnMount}
+              type="button"
+              class="primary-button"
+              onClick={moveToNextLocate}
+            >
+              {copy.locateNextLabel ?? 'Next'}
+            </button>
+          </div>
+        ) : (
+          <button class="reset-globe" type="button" onClick={() => setResetSignal((value) => value + 1)}>
+            <span aria-hidden="true">◎</span> {locateMode ? copy.locateReturnLabel ?? 'Return to start' : copy.returnLabel}
+          </button>
+        )}
       </div>
 
       <div class="answer-panel">
@@ -616,23 +635,15 @@ export function LocationQuiz<T extends QuizItem>({
         </div>
 
         {locateMode ? (
-          <div class="locate-status">
-            <p class="locate-hint" aria-live="polite">
-              {message === copy.prompt
-                ? copy.locateHint ?? 'Spin the globe and click the location.'
-                : message}
-            </p>
-            {awaitingNext ? (
-              <button
-                ref={focusOnMount}
-                type="button"
-                class="primary-button"
-                onClick={moveToNextLocate}
-              >
-                {copy.locateNextLabel ?? 'Next'}
-              </button>
-            ) : null}
-          </div>
+          <p
+            class="locate-hint"
+            aria-live="polite"
+            style={{ visibility: awaitingNext ? 'hidden' : 'visible' }}
+          >
+            {message === copy.prompt
+              ? copy.locateHint ?? 'Spin the globe and click the location.'
+              : message}
+          </p>
         ) : typedMode ? (
           <TypedAnswerForm
             key={question.instanceId}
